@@ -1,129 +1,89 @@
 import { useEffect, useState } from 'react'
 
 export default function InventoryManager() {
-  const [products, setProducts] = useState([])
+  const [products, setProducts] = useState(null)
   const [categories, setCategories] = useState([])
-  const [editing, setEditing] = useState({}) // { [productId]: { stock, price, category_id } }
+  const [searchTerm, setSearchTerm] = useState('')
+  const [selectedCategory, setSelectedCategory] = useState('all')
 
   useEffect(() => {
-    fetch(`${process.env.NEXT_PUBLIC_API_BASE}/products`)
-      .then(res => res.json())
-      .then(data => {
-        console.log('✅ Products fetched:', data)
-        setProducts(data)
-      })
+    const fetchData = async () => {
+      try {
+        const prodRes = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/products?limit=1000&offset=0`)
+        const prodData = await prodRes.json()
+        setProducts(prodData.products)
 
-    fetch(`${process.env.NEXT_PUBLIC_API_BASE}/categories`)
-      .then(res => res.json())
-      .then(data => {
-        console.log('✅ Categories fetched:', data)
-        setCategories(data)
-      })
+        const catRes = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/categories`)
+        const catData = await catRes.json()
+        setCategories(catData)
+      } catch (err) {
+        console.error('❌ Inventory fetch error:', err)
+        setProducts([])
+        setCategories([])
+      }
+    }
+
+    fetchData()
   }, [])
 
-  const handleChange = (id, field, value) => {
-    setEditing(prev => ({
-      ...prev,
-      [id]: {
-        ...prev[id],
-        [field]: value
-      }
-    }))
-  }
-
-  const handleSave = async (id) => {
-    const updated = editing[id]
-    if (!updated || updated.stock == null || updated.price == null || updated.category_id == null) {
-      alert('Please fill all fields before saving.')
-      return
-    }
-
-    try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/products/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updated)
+  const filteredProducts = Array.isArray(products)
+    ? products.filter(p => {
+        const matchesSearch = p.name?.toLowerCase().includes(searchTerm.toLowerCase())
+        const matchesCategory = selectedCategory === 'all' || p.category_id === parseInt(selectedCategory)
+        return matchesSearch && matchesCategory
       })
-
-      const result = await res.json()
-      console.log('✅ Product updated:', result)
-
-      if (result.error) {
-        console.error('❌ Backend error:', result.error)
-        alert(`Update failed: ${result.error}`)
-        return
-      }
-
-      setProducts(prev =>
-        prev.map(p => (p.id === id ? { ...p, ...updated } : p))
-      )
-      setEditing(prev => {
-        const copy = { ...prev }
-        delete copy[id]
-        return copy
-      })
-    } catch (err) {
-      console.error('❌ Update failed:', err)
-      alert('Network error or invalid response')
-    }
-  }
+    : []
 
   return (
     <div className="min-h-screen bg-gray-100 p-6">
-      <h1 className="text-2xl font-bold mb-6">🛠️ Inventory Manager</h1>
+      <h1 className="text-2xl font-bold mb-6">📦 Inventory Manager</h1>
+
+      <div className="flex gap-4 mb-4">
+        <input
+          type="text"
+          placeholder="Search by name"
+          value={searchTerm}
+          onChange={e => setSearchTerm(e.target.value)}
+          className="border rounded px-3 py-2 w-1/2"
+        />
+        <select
+          value={selectedCategory}
+          onChange={e => setSelectedCategory(e.target.value)}
+          className="border rounded px-3 py-2 w-1/2"
+        >
+          <option value="all">All Categories</option>
+          {categories.map(c => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
+        </select>
+      </div>
 
       <div className="overflow-x-auto bg-white rounded shadow">
         <table className="min-w-full table-auto">
           <thead className="bg-gray-200 text-left">
             <tr>
-              <th className="px-4 py-2">Product</th>
+              <th className="px-4 py-2">Name</th>
               <th className="px-4 py-2">Stock</th>
-              <th className="px-4 py-2">Price (₹)</th>
+              <th className="px-4 py-2">Price</th>
               <th className="px-4 py-2">Category</th>
-              <th className="px-4 py-2">Action</th>
             </tr>
           </thead>
           <tbody>
-            {products.map(p => (
+            {filteredProducts.map(p => (
               <tr key={p.id} className="border-t">
-                <td className="px-4 py-2 font-medium">{p.name}</td>
-                <td className="px-4 py-2">
-                  <input
-                    type="number"
-                    value={editing[p.id]?.stock ?? p.stock}
-                    onChange={e => handleChange(p.id, 'stock', parseInt(e.target.value))}
-                    className="w-20 border rounded px-2 py-1"
-                  />
-                </td>
-                <td className="px-4 py-2">
-                  <input
-                    type="number"
-                    value={editing[p.id]?.price ?? p.price}
-                    onChange={e => handleChange(p.id, 'price', e.target.value)}
-                    className="w-24 border rounded px-2 py-1"
-                  />
-                </td>
-                <td className="px-4 py-2">
-                  <select
-                    value={editing[p.id]?.category_id ?? p.category_id}
-                    onChange={e => handleChange(p.id, 'category_id', parseInt(e.target.value))}
-                    className="border rounded px-2 py-1"
-                  >
-                    {categories.map(cat => (
-                      <option key={cat.id} value={cat.id}>{cat.name}</option>
-                    ))}
-                  </select>
-                </td>
-                <td className="px-4 py-2">
-                  <button
-                    onClick={() => handleSave(p.id)}
-                    className="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 transition"
-                  >
-                    Save
-                  </button>
-                </td>
+                <td className="px-4 py-2">{p.name}</td>
+                <td className="px-4 py-2">{p.stock}</td>
+                <td className="px-4 py-2">₹{p.price}</td>
+                <td className="px-4 py-2">{categories.find(c => c.id === p.category_id)?.name || 'Unknown'}</td>
               </tr>
             ))}
+            {filteredProducts.length === 0 && (
+              <tr>
+                <td colSpan="4" className="px-4 py-4 text-center text-gray-500">
+                  No matching products found.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

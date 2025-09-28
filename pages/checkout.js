@@ -1,9 +1,11 @@
 import { useCart } from '../context/CartContext'
 import { useState } from 'react'
+import { useRouter } from 'next/router'
 
 export default function CheckoutPage() {
   const { cart, dispatch } = useCart()
   const [form, setForm] = useState({ name: '', address: '', phone: '' })
+  const router = useRouter();
 
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0)
 
@@ -11,12 +13,37 @@ export default function CheckoutPage() {
     setForm({ ...form, [e.target.name]: e.target.value })
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE}/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...form, cart })
+      })
+
+      const data = await res.json()
+
+      if (data.success) {
+        dispatch({ type: 'CLEAR' })
+        alert('✅ Order placed successfully!')
+        router.push('/')
+      } else {
+        toast.error('❌ Failed to place order')
+      }
+    } catch (err) {
+      console.error('❌ Checkout error:', err)
+      toast.error('❌ Something went wrong')
+    }
+  }
+
+  {/* const handleSubmit = (e) => {
     e.preventDefault()
     console.log('Order submitted:', { ...form, cart })
     dispatch({ type: 'CLEAR' })
     alert('Order placed successfully!')
-  }
+  }  */}
 
   return (
     <div className="min-h-screen bg-gray-100">
